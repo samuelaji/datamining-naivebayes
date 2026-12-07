@@ -1,6 +1,3 @@
-
-
-
 # 1. HAPUS  DATA DUPLIKAT
 data <- data[!duplicated(data), ]
 cat("Jumlah data setelah menghapus duplikat:", nrow(data), "\n")
