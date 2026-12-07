@@ -1,103 +1,83 @@
-# 1. HAPUS  DATA DUPLIKAT
-data <- data[!duplicated(data), ]
-cat("Jumlah data setelah menghapus duplikat:", nrow(data), "\n")
+library(dplyr)
 
-#  Menghapus kolom ID
-data$id <- NULL
+# 1. Load data mentah
+df <- read.csv("data/cardio_train.csv", sep = ";")
+cat("=== TAHAP 1: DATA AWAL ===\n")
+cat("Jumlah baris awal:", nrow(df), "| Jumlah kolom:", ncol(df), "\n\n")
 
+# 2. Data Cleaning: Hapus atribut ID & baris duplikat
+df <- df %>%
+  select(-id) %>%
+  distinct()
+cat("=== TAHAP 2: DEDUPLIKASI ===\n")
+cat("Jumlah baris setelah hapus kolom ID & duplikat:", nrow(df), "\n\n")
 
-#  Mengubah umur dari hari menjadi tahun
-data$age_years <- floor(data$age / 365.25)
-# Menghapus kolom umur dalam hari
-data$age <- NULL
+# 3. Data Cleaning: Filtering outlier yang tidak masuk akal secara medis
+df <- df %>%
+  filter(ap_hi >= 70 & ap_hi <= 250,
+         ap_lo >= 40 & ap_lo <= 200,
+         ap_hi > ap_lo,
+         height >= 120 & height <= 220,
+         weight >= 30 & weight <= 200)
+cat("=== TAHAP 3: FILTERING OUTLIER MEDIS ===\n")
+cat("Jumlah baris bersih setelah filtering outlier:", nrow(df), "\n\n")
 
-# 2. MENGUBAH DATA KATEGORI MENJADI FAKTOR
-# Gender: 1 = Perempuan, 2 = Laki-laki
-data$gender <- factor(data$gender,
-                      levels = c(1, 2),
-                      labels = c("Perempuan", "Laki-laki"))
+# 4. Feature Engineering & Diskretisasi (Binning untuk optimalisasi Naive Bayes)
+df$age_years <- df$age / 365.25
+df$bmi <- df$weight / ((df$height / 100) ^ 2)
 
-# Cholesterol: 1 = Normal, 2 = Di atas normal, 3 = Jauh di atas normal
-data$cholesterol <- factor(data$cholesterol,
-                           levels = c(1, 2, 3),
-                           labels = c("Normal",
-                                      "Di atas normal",
-                                      "Jauh di atas normal"))
+# Pengelompokan usia disesuaikan dengan rentang data (29 - 65 tahun)
+df$age_group <- cut(df$age_years,
+                    breaks = c(0, 45, 52, 58, 100),
+                    labels = c("DewasaMuda", "ParuhBayaAwal", "ParuhBayaAkhir", "PraLansia"))
 
-# Glukosa
-data$gluc <- factor(data$gluc,
-                    levels = c(1, 2, 3),
-                    labels = c("Normal",
-                               "Di atas normal",
-                               "Jauh di atas normal"))
+# Pengelompokan Indeks Massa Tubuh (BMI)
+df$bmi_cat <- cut(df$bmi,
+                  breaks = c(0, 18.5, 24.9, 29.9, 100),
+                  labels = c("Underweight", "Normal", "Overweight", "Obesitas"))
 
-# Merokok
-data$smoke <- factor(data$smoke,
-                     levels = c(0, 1),
-                     labels = c("Tidak", "Ya"))
+# Pengelompokan kategori tekanan darah (AHA Standard)
+df$bp_cat <- ifelse(df$ap_hi < 120 & df$ap_lo < 80, "Normal",
+             ifelse(df$ap_hi < 140 & df$ap_lo < 90, "Prehipertensi", "Hipertensi"))
 
-# Konsumsi alkohol
-data$alco <- factor(data$alco,
-                    levels = c(0, 1),
-                    labels = c("Tidak", "Ya"))
+# 5. Transformasi Tipe Data ke Factor
+cat_cols <- c("gender", "cholesterol", "gluc", "smoke", "alco", "active",
+              "age_group", "bmi_cat", "bp_cat")
+df[cat_cols] <- lapply(df[cat_cols], function(x) droplevels(as.factor(x)))
+df$target <- factor(df$cardio, levels = c(0, 1), labels = c("Normal", "CardioDisease"))
 
-# Aktivitas fisik
-data$active <- factor(data$active,
-                      levels = c(0, 1),
-                      labels = c("Tidak", "Ya"))
+# Simpan dataset lengkap sebelum seleksi fitur
+df_full <- df %>%
+  select(-age, -age_years, -height, -weight, -bmi, -ap_hi, -ap_lo, -cardio)
 
-# Target penyakit kardiovaskular
-data$cardio <- factor(data$cardio,
-                      levels = c(0, 1),
-                      labels = c("Tidak", "Ya"))
+saveRDS(df_full, "data/cardio_full_features.rds")
+cat("=== TAHAP 4: SIMPAN DATA SEBELUM REDUKSI ===\n")
+cat("Dimensi cardio_full_features.rds:", nrow(df_full), "baris x", ncol(df_full), "kolom\n\n")
 
-# MENYIMPAN DATA BERSIH
-saveRDS(data, "data/heart_clean.rds")
+# 6. Reduksi Dimensi: Seleksi Fitur dengan Uji Chi-Square (alpha = 0.05)
+cat("=== TAHAP 5: UJI SIGNIFIKANSI FITUR (CHI-SQUARE) ===\n")
+fitur_terpilih <- c()
 
-# 3. Mengelompokkan umur
-data$AgeGroup <- cut(data$age_years,
-                     breaks = c(-Inf, 39, 59, Inf),
-                     labels = c("Muda", "Dewasa", "Lansia"))
+for (col in cat_cols) {
+  tabel_uji <- table(droplevels(df_full[[col]]), df_full$target)
+  uji <- chisq.test(tabel_uji)
+  signifikan <- !is.na(uji$p.value) && (uji$p.value < 0.05)
 
-# 4. Mengelompokkan kolesterol
-data$CholesterolGroup <- data$cholesterol
+  status <- ifelse(signifikan, "Signifikan (Dipertahankan)", "Tidak Signifikan (Dibuang)")
+  cat(sprintf("%-12s : p-value = %.6f -> %s\n", col, uji$p.value, status))
 
-
-# 5. Seleksi fitur menggunakan Chi-Square
-set.seed(123)
-
-fitur <- c("gender",
-           "smoke",
-           "alco",
-           "active",
-           "gluc",
-           "AgeGroup",
-           "CholesterolGroup")
-
-hasil_chi <- data.frame(
-  Fitur = character(),
-  P_Value = numeric()
-)
-
-for (nama_fitur in fitur) {
-
-  tabel <- table(data[[nama_fitur]], data$cardio)
-
-  hasil <- chisq.test(tabel, simulate.p.value = TRUE)
-
-  hasil_chi <- rbind(
-    hasil_chi,
-    data.frame(
-      Fitur = nama_fitur,
-      P_Value = hasil$p.value
-    )
-  )
+  if (signifikan) {
+    fitur_terpilih <- c(fitur_terpilih, col)
+  }
 }
 
-# Menampilkan hasil Chi-Square
-print(hasil_chi)
+df_clean <- df_full %>%
+  select(all_of(c(fitur_terpilih, "target")))
 
-# Memilih fitur dengan p-value < 0.05
-fitur_terpilih <- hasil_chi$Fitur[
-  hasil_chi$P_Value < 0.05
-]
+cat("\n=== TAHAP 6: HASIL AKHIR PREPROCESSING ===\n")
+cat("Dimensi akhir cardio_clean.rds:", nrow(df_clean), "baris x", ncol(df_clean), "kolom\n")
+cat("Fitur terpilih:", paste(fitur_terpilih, collapse = ", "), "\n")
+
+# 7. Simpan dataset final untuk pemodelan
+saveRDS(df_clean, "data/cardio_clean.rds")
+cat("Berhasil menyimpan data/cardio_clean.rds dan data/cardio_full_features.rds!\n")
