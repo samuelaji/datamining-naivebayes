@@ -12,10 +12,10 @@ set.seed(2026)
 indeks_latih <- createDataPartition(data_bersih$target, p = 0.8, list = FALSE)
 
 data_latih <- data_bersih[indeks_latih, ]
-data_uji   <- data_bersih[-indeks_latih, ] # tanda minus (-) artinya ambil sisanya (20%)
+data_uji   <- data_bersih[-indeks_latih, ] # tanda minus artinya ambil sisanya 20%
 
 
-# 3. Skenario 1 (Utama): Latih model Naive Bayes pakai Laplace = 1
+# 3. Skenario 1 : Latih model Naive Bayes pakai Laplace = 1
 model_utama <- naiveBayes(target ~ ., data = data_latih, laplace = 1)
 tebakan_utama <- predict(model_utama, newdata = data_uji)
 
@@ -50,7 +50,7 @@ recall_2    <- round(cm_tanpa_laplace$byClass["Sensitivity"] * 100, 2)
 f1_2        <- round(cm_tanpa_laplace$byClass["F1"] * 100, 2)
 
 
-# 5. Skenario 3: Bandingkan kalau pakai data SEBELUM seleksi fitur
+# 5. Skenario 3: Bandingkan kalau pakai data sebelum seleksi fitur
 data_lengkap <- readRDS("data/cardio_full_features.rds")
 
 set.seed(2026)

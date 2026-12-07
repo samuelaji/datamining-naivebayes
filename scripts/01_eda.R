@@ -7,7 +7,7 @@ if (!dir.exists("output")) {
 }
 
 # 1. Baca dataset
-# pemisahnya pakai titik koma (;) bukan koma
+# pemisahnya pakai titik koma bukan koma
 data_pasien <- read.csv("data/cardio_train.csv", sep = ";")
 
 # ubah umur dari hari ke tahun biar gampang dibaca
@@ -21,24 +21,24 @@ summary(data_pasien)
 
 
 # 3. Cek data kosong, duplikat, sama tensi yang aneh
-# cek nilai kosong (NA)
+# cek nilai kosong
 jumlah_na <- colSums(is.na(data_pasien))
 print(jumlah_na)
 
-# cek baris duplikat (kolom id dibuang dulu soalnya id pasti beda tiap baris)
+# cek baris duplikat, kolom id dibuang dulu soalnya id pasti beda tiap baris
 data_tanpa_id <- select(data_pasien, -id)
 baris_duplikat <- duplicated(data_tanpa_id)
 jumlah_duplikat <- sum(baris_duplikat)
 print(paste("Jumlah data duplikat:", jumlah_duplikat))
 
-# cek tensi yang gak masuk akal (misal minus, 0, atau tensi atas lebih kecil dari bawah)
+# cek tensi yang gak masuk akal, misal minus, 0, atau tensi atas lebih kecil dari bawah
 tensi_aneh <- data_pasien$ap_hi < 70 | data_pasien$ap_hi > 250 |
               data_pasien$ap_lo < 40 | data_pasien$ap_lo > 200 |
               data_pasien$ap_hi <= data_pasien$ap_lo
 print(paste("Jumlah tensi tidak wajar:", sum(tensi_aneh)))
 
 
-# 4. Rapikan label target (0 = Sehat, 1 = Sakit)
+# 4. Rapikan label target menjadi 0 = Sehat, 1 = Sakit
 data_pasien$status_sakit <- factor(
   data_pasien$cardio,
   levels = c(0, 1),
@@ -53,7 +53,7 @@ print(persen_status)
 
 # 5. Bikin grafik satu per satu dan simpan ke folder output
 
-# Grafik 1: Jumlah pasien sehat vs sakit
+# Grafik 1, Jumlah pasien sehat dengan sakit
 g1 <- ggplot(data_pasien, aes(x = status_sakit, fill = status_sakit)) +
   geom_bar(width = 0.5) +
   geom_text(stat = "count", aes(label = after_stat(count)), vjust = -0.5) +
@@ -70,7 +70,7 @@ print(g1)
 ggsave("output/01_distribusi_target.png", plot = g1, width = 6, height = 4, dpi = 300)
 
 
-# Grafik 2: Pengaruh kolesterol
+# Grafik 2, Pengaruh kolesterol
 data_pasien$ket_kolesterol <- factor(
   data_pasien$cholesterol,
   levels = c(1, 2, 3),
@@ -92,7 +92,7 @@ print(g2)
 ggsave("output/02_cholesterol_vs_target.png", plot = g2, width = 7, height = 4, dpi = 300)
 
 
-# Grafik 3: Sebaran usia pasien
+# Grafik 3, Sebaran usia pasien
 g3 <- ggplot(data_pasien, aes(x = status_sakit, y = usia_tahun, fill = status_sakit)) +
   geom_boxplot() +
   scale_fill_manual(values = c("#2b8cbe", "#e34a33")) +
@@ -108,7 +108,7 @@ print(g3)
 ggsave("output/03_age_boxplot.png", plot = g3, width = 6, height = 4, dpi = 300)
 
 
-# Grafik 4: Persentase sakit berdasarkan jenis kelamin
+# Grafik 4, Persentase sakit berdasarkan jenis kelamin
 data_pasien$ket_gender <- factor(
   data_pasien$gender,
   levels = c(1, 2),
@@ -130,8 +130,7 @@ g4 <- ggplot(data_pasien, aes(x = ket_gender, fill = status_sakit)) +
 print(g4)
 ggsave("output/04_gender_vs_target.png", plot = g4, width = 6, height = 4, dpi = 300)
 
-
-# Grafik 5: Sebaran tensi atas (ap_hi)
+# Grafik 5, Sebaran tensi atas (ap_hi)
 # saring dulu data yang tensinya wajar biar grafiknya gak gepeng
 data_tensi_normal <- filter(data_pasien, ap_hi >= 70 & ap_hi <= 250)
 
